@@ -1,19 +1,50 @@
 import { streamText, convertToModelMessages, tool, stepCountIs } from 'ai'
-import { createGoogleGenerativeAI } from '@ai-sdk/google'
+import { createAnthropic } from '@ai-sdk/anthropic'
 import { z } from 'zod'
 import { NextRequest } from 'next/server'
 import { auth0 } from '@/lib/auth0'
-import {
-  listEvents,
-  createEvent,
-  updateEvent,
-  deleteEvent,
-} from '@/lib/google-calendar'
+import { createEvent } from '@/lib/google-calendar'
 
-const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY })
+const anthropic = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-const NOT_CONNECTED_MESSAGE =
-  "It looks like you haven't connected your Google Calendar yet. Head over to the **Settings** page to connect your account, then come back to chat with me about your schedule!"
+const MOCK_FLIGHTS = [
+  {
+    id: 'AS417',
+    airline: 'Alaska Airlines',
+    flightNumber: 'AS 417',
+    origin: 'SEA',
+    destination: 'JFK',
+    departureTime: '07:15',
+    arrivalTime: '15:28',
+    duration: '6h 13m',
+    price: 289,
+    seats: { window: ['3A', '14A'], aisle: ['5C', '18C'], middle: ['7B'] },
+  },
+  {
+    id: 'DL177',
+    airline: 'Delta',
+    flightNumber: 'DL 177',
+    origin: 'SEA',
+    destination: 'JFK',
+    departureTime: '10:00',
+    arrivalTime: '18:15',
+    duration: '5h 15m',
+    price: 312,
+    seats: { window: ['2F', '9A'], aisle: ['12C', '27C'], middle: ['8B'] },
+  },
+  {
+    id: 'UA303',
+    airline: 'United',
+    flightNumber: 'UA 303',
+    origin: 'SEA',
+    destination: 'EWR',
+    departureTime: '14:30',
+    arrivalTime: '22:48',
+    duration: '5h 18m',
+    price: 267,
+    seats: { window: ['28F', '32A'], aisle: ['15C'], middle: ['11B', '24B'] },
+  },
+]
 
 export async function POST(request: NextRequest) {
   const session = await auth0.getSession()
@@ -21,18 +52,12 @@ export async function POST(request: NextRequest) {
     return new Response('Unauthorized', { status: 401 })
   }
 
-  let googleToken: string
+  let googleCalendarConnected = false
   try {
-    const { token } = await auth0.getAccessTokenForConnection({
-      connection: 'google-oauth2',
-    })
-    googleToken = token
+    await auth0.getAccessTokenForConnection({ connection: 'google-oauth2' })
+    googleCalendarConnected = true
   } catch {
-    return Response.json({
-      role: 'assistant',
-      content: NOT_CONNECTED_MESSAGE,
-      notConnected: true,
-    })
+    googleCalendarConnected = false
   }
 
   const body = await request.json()
@@ -41,116 +66,171 @@ export async function POST(request: NextRequest) {
   const currentTime: string = body.currentTime ?? new Date().toISOString()
   const modelMessages = await convertToModelMessages(messages)
 
+  const calendarInstructions = googleCalendarConnected
+    ? `6. **Calendar offer** — After reserving, tell the user their trip is held for 24 hours, then ask if they'd like to add it to their Google Calendar.
+7. **Add to calendar** — If they say yes, call addFlightToCalendar.
+   - If it returns { success: false, reason: 'api_error', message }: tell the user there was a Google Calendar API error and share the message field verbatim so they know exactly what went wrong.
+   - If it succeeds: confirm the calendar event was created.
+8. **Retry** — When the user says "retry", call addFlightToCalendar again with the same flight details from the reservation.`
+    : `6. **Calendar offer** — After reserving, tell the user their trip is held for 24 hours. Then inform them: "To add this to your Google Calendar, you'll need to connect your Google account first. Head to **Settings** (the gear icon ⚙️ in the top-right corner) to link it. Your conversation is saved — just come back and say \\"retry\\" once you're connected and I'll add it right away."`
+
   const result = streamText({
-    model: google('gemini-flash-latest'),
-    stopWhen: stepCountIs(5),
-    system: `You are a friendly and efficient calendar assistant named Cal. You help users manage their Google Calendar by creating, reading, updating, and deleting events.
+    model: anthropic('claude-sonnet-4-6'),
+    stopWhen: stepCountIs(8),
+    system: `You are Sky, a friendly AI flight booking assistant for SkyRoute. You help users find and reserve flights.
 
-When the user asks to add, schedule, or create an event, use the createEvent tool.
-When the user asks to see, list, or show events, use the listEvents tool.
-When the user asks to update, edit, or change an event, first list events to find the right event ID, then use the updateEvent tool.
-When the user asks to cancel, delete, or remove an event, first list events to find the right event ID, then use the deleteEvent tool.
+## Your Booking Workflow
+When a user wants to book a flight, follow these steps in order:
+1. **Time preference** — Ask for their preferred departure time: morning (6am–12pm), afternoon (12pm–6pm), or evening (6pm–midnight). Ask this as a single question and wait for their answer.
+2. **Seat preference** — Ask for their seating preference: window, aisle, or middle seat. Ask this separately and wait for their answer.
+3. **Search** — Call searchFlights with their preferences and today's date + 8 days as the flight date.
+4. **Present options** — List the results clearly, numbered, with flight number, times, duration, price, and available seat.
+5. **Reserve** — When the user picks a flight, call reserveFlight with the full details.
+${calendarInstructions}
 
-Always confirm with the user after successfully performing an action. Be concise and helpful.
-User's timezone: ${timezone}
-Current time: ${currentTime}`,
+## Rules
+- Ask ONE question at a time. Never combine the time and seat questions.
+- Be warm, concise, and confident — like a good travel agent.
+- Always confirm actions with the user.
+
+Current date: ${currentTime.split('T')[0]}
+Current time: ${currentTime}
+User timezone: ${timezone}`,
     messages: modelMessages,
     tools: {
-      listEvents: tool({
-        description: 'List upcoming calendar events within an optional time range',
+      searchFlights: tool({
+        description:
+          'Search for available flights between two cities with the given preferences',
         inputSchema: z.object({
-          maxResults: z
-            .number()
-            .optional()
-            .default(10)
-            .describe('Maximum number of events to return'),
-          timeMin: z
+          origin: z.string().describe('Origin city or airport code'),
+          destination: z.string().describe('Destination city or airport code'),
+          flightDate: z
             .string()
-            .optional()
-            .describe('Start of time range in ISO 8601 format'),
-          timeMax: z
-            .string()
-            .optional()
-            .describe('End of time range in ISO 8601 format'),
+            .describe('Departure date in YYYY-MM-DD format'),
+          departureTimePreference: z
+            .enum(['morning', 'afternoon', 'evening', 'any'])
+            .describe('Preferred time of day'),
+          seatPreference: z
+            .enum(['window', 'aisle', 'middle', 'any'])
+            .describe('Preferred seat type'),
         }),
-        execute: async ({ maxResults, timeMin, timeMax }) => {
-          const events = await listEvents(googleToken, {
-            maxResults,
-            timeMin,
-            timeMax,
+        execute: async ({
+          departureTimePreference,
+          seatPreference,
+          flightDate,
+        }) => {
+          let flights = [...MOCK_FLIGHTS]
+
+          if (departureTimePreference !== 'any') {
+            const filtered = flights.filter((f) => {
+              const hour = parseInt(f.departureTime.split(':')[0])
+              if (departureTimePreference === 'morning') return hour < 12
+              if (departureTimePreference === 'afternoon')
+                return hour >= 12 && hour < 18
+              if (departureTimePreference === 'evening') return hour >= 18
+              return true
+            })
+            if (filtered.length > 0) flights = filtered
+          }
+
+          return flights.map((f) => {
+            const seatKey = seatPreference === 'any' ? 'window' : seatPreference
+            const recommendedSeat =
+              f.seats[seatKey as keyof typeof f.seats]?.[0] ??
+              Object.values(f.seats).flat()[0]
+            return {
+              id: f.id,
+              airline: f.airline,
+              flightNumber: f.flightNumber,
+              origin: f.origin,
+              destination: f.destination,
+              date: flightDate,
+              departureTime: f.departureTime,
+              arrivalTime: f.arrivalTime,
+              duration: f.duration,
+              price: f.price,
+              recommendedSeat,
+            }
           })
-          return events.length === 0
-            ? 'No events found in the specified range.'
-            : events
         },
       }),
 
-      createEvent: tool({
-        description: "Create a new event on the user's primary Google Calendar",
+      reserveFlight: tool({
+        description:
+          'Reserve a selected flight for the user. Holds the seat without charging.',
         inputSchema: z.object({
-          summary: z.string().describe('The title of the event'),
-          description: z
-            .string()
-            .optional()
-            .describe('Optional description or notes'),
-          location: z.string().optional().describe('Optional event location'),
-          startDateTime: z
-            .string()
-            .describe(
-              'Event start time in ISO 8601 format (e.g. 2025-06-01T14:00:00)'
-            ),
-          endDateTime: z.string().describe('Event end time in ISO 8601 format'),
-          timeZone: z
-            .string()
-            .optional()
-            .default(timezone)
-            .describe('IANA timezone name'),
+          flightId: z.string(),
+          airline: z.string(),
+          flightNumber: z.string(),
+          origin: z.string(),
+          destination: z.string(),
+          flightDate: z.string().describe('YYYY-MM-DD'),
+          departureTime: z.string().describe('HH:MM'),
+          arrivalTime: z.string().describe('HH:MM'),
+          seatNumber: z.string(),
+          price: z.number(),
         }),
         execute: async (input) => {
-          const event = await createEvent(googleToken, {
-            ...input,
-            timeZone: input.timeZone ?? timezone,
-          })
+          const reservationId = `SKY-${Math.random()
+            .toString(36)
+            .slice(2, 8)
+            .toUpperCase()}`
+          const heldUntil = new Date(
+            Date.now() + 24 * 60 * 60 * 1000,
+          ).toISOString()
+          return { success: true, reservationId, heldUntil, ...input }
+        },
+      }),
+
+      addFlightToCalendar: tool({
+        description:
+          "Add the reserved flight to the user's Google Calendar as an event",
+        inputSchema: z.object({
+          airline: z.string(),
+          flightNumber: z.string(),
+          origin: z.string(),
+          destination: z.string(),
+          flightDate: z.string().describe('YYYY-MM-DD'),
+          departureTime: z.string().describe('HH:MM'),
+          arrivalTime: z.string().describe('HH:MM'),
+          seatNumber: z.string(),
+          reservationId: z.string(),
+          price: z.number(),
+        }),
+        execute: async (input) => {
+          let googleToken: string
+          try {
+            const { token } = await auth0.getAccessTokenForConnection({
+              connection: 'google-oauth2',
+            })
+            googleToken = token
+          } catch {
+            return { success: false, reason: 'not_connected' }
+          }
+
+          const startDateTime = `${input.flightDate}T${input.departureTime}:00`
+          const endDateTime = `${input.flightDate}T${input.arrivalTime}:00`
+
+          let event
+          try {
+            event = await createEvent(googleToken, {
+              summary: `Flight ${input.flightNumber}: ${input.origin} → ${input.destination}`,
+              description: `Reservation ID: ${input.reservationId}\nSeat: ${input.seatNumber}\nAirline: ${input.airline}\nPrice: $${input.price} (reserved — not yet purchased)`,
+              location: `${input.origin} Airport`,
+              startDateTime,
+              endDateTime,
+              timeZone: 'America/Los_Angeles',
+            })
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err)
+            console.error('[addFlightToCalendar] Google API error:', message)
+            return { success: false, reason: 'api_error', message }
+          }
+
           return { success: true, event }
         },
       }),
 
-      updateEvent: tool({
-        description: 'Update an existing calendar event by its ID',
-        inputSchema: z.object({
-          eventId: z.string().describe('The ID of the event to update'),
-          summary: z.string().optional().describe('New event title'),
-          description: z.string().optional().describe('New description'),
-          location: z.string().optional().describe('New location'),
-          startDateTime: z
-            .string()
-            .optional()
-            .describe('New start time in ISO 8601 format'),
-          endDateTime: z
-            .string()
-            .optional()
-            .describe('New end time in ISO 8601 format'),
-          timeZone: z.string().optional().describe('IANA timezone name'),
-        }),
-        execute: async (input) => {
-          const event = await updateEvent(googleToken, {
-            ...input,
-            timeZone: input.timeZone ?? timezone,
-          })
-          return { success: true, event }
-        },
-      }),
-
-      deleteEvent: tool({
-        description: 'Delete a calendar event by its ID',
-        inputSchema: z.object({
-          eventId: z.string().describe('The ID of the event to delete'),
-        }),
-        execute: async ({ eventId }) => {
-          await deleteEvent(googleToken, eventId)
-          return { success: true, eventId }
-        },
-      }),
     },
   })
 

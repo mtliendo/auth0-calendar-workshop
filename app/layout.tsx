@@ -15,9 +15,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Schedule, Secured',
+  title: 'SkyRoute',
   description:
-    'AI-powered calendar management with Auth0, Google Gemini, and Token Vault',
+    'AI-powered calendar management with Auth0, Anthropic, and Token Vault',
 }
 
 export default async function RootLayout({
@@ -29,10 +29,10 @@ export default async function RootLayout({
 
   return (
     <html
-      lang="en"
+      lang='en'
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground">
+      <body className='min-h-full flex flex-col bg-background text-foreground'>
         <Auth0Provider user={session?.user}>{children}</Auth0Provider>
       </body>
     </html>
