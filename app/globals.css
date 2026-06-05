@@ -128,3 +128,72 @@
     @apply font-sans;
   }
 }
+
+@keyframes aurora {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  25% {
+    transform: translate(24px, -18px) scale(1.04);
+  }
+  50% {
+    transform: translate(-12px, 24px) scale(0.96);
+  }
+  75% {
+    transform: translate(-28px, -8px) scale(1.02);
+  }
+}
+
+@keyframes shimmer-slide {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+@keyframes float-y {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.animate-aurora {
+  animation: aurora 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-aurora-delay {
+  animation: aurora 20s ease-in-out infinite;
+  animation-delay: -7s;
+  will-change: transform;
+}
+
+.animate-aurora-slow {
+  animation: aurora 26s ease-in-out infinite;
+  animation-delay: -14s;
+  will-change: transform;
+}
+
+.animate-shimmer-border {
+  background-size: 200% 100%;
+  animation: shimmer-slide 3s linear infinite;
+}
+
+.animate-float {
+  animation: float-y 5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora,
+  .animate-aurora-delay,
+  .animate-aurora-slow,
+  .animate-shimmer-border,
+  .animate-float {
+    animation: none;
+  }
+}

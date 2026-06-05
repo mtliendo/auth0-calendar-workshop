@@ -8,21 +8,21 @@ By the end of this workshop you will have built an application that:
 
 - Authenticates users with **Auth0** using the `@auth0/nextjs-auth0` v4 SDK
 - Connects a user's **Google Calendar** via **Auth0 Token Vault** — without your app ever storing Google credentials
-- Lets users manage calendar events through a **natural-language AI chat** powered by Google Gemini
+- Lets users manage calendar events through a **natural-language AI chat** powered by Anthropic
 - Protects routes and API endpoints using session-based auth
 
 ---
 
 ## Tech Stack
 
-| Technology | Role |
-|---|---|
-| Next.js 16 (App Router) | Framework — server components, API routes, `proxy.ts` |
-| Auth0 / nextjs-auth0 v4 | Authentication & session management |
-| Auth0 Token Vault | Secure storage & retrieval of third-party OAuth tokens |
-| Google Gemini (`gemini-flash-latest`) | AI model powering the calendar assistant |
-| Vercel AI SDK v6 | Streaming AI responses and tool calling |
-| shadcn/ui + Tailwind v4 | UI components |
+| Technology                            | Role                                                   |
+| ------------------------------------- | ------------------------------------------------------ |
+| Next.js 16 (App Router)               | Framework — server components, API routes, `proxy.ts`  |
+| Auth0 / nextjs-auth0 v4               | Authentication & session management                    |
+| Auth0 Token Vault                     | Secure storage & retrieval of third-party OAuth tokens |
+| Google Gemini (`gemini-flash-latest`) | AI model powering the calendar assistant               |
+| Vercel AI SDK v6                      | Streaming AI responses and tool calling                |
+| shadcn/ui + Tailwind v4               | UI components                                          |
 
 ---
 
@@ -99,30 +99,36 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Workshop Flow
 
 ### Step 1 — Home Page
+
 The landing page explains the app and its tech stack. Click **Get Started** to begin the auth flow.
 
 ### Step 2 — Sign In
+
 Auth0 Universal Login handles authentication. After signing in you land on the Calendar page.
 
 ### Step 3 — Connect Google Calendar (Settings)
+
 Navigate to **Settings** and click **Connect Google Calendar**. This triggers the Token Vault OAuth flow — Auth0 redirects to Google, the user consents, and Auth0 stores the tokens. Your app receives only a short-lived access token on demand via:
 
 ```ts
 const { token } = await auth0.getAccessTokenForConnection({
-  connection: 'google-oauth2'
+  connection: 'google-oauth2',
 })
 ```
 
 ### Step 4 — Add Events
+
 With Google connected, you can:
+
 - **Manually** fill out the Add Event form
 - **Chat with Cal**, the AI assistant, in plain English
 
 Try prompts like:
-- *"What's on my calendar this week?"*
-- *"Schedule a team standup tomorrow at 10am"*
-- *"Move my 3pm meeting to 4pm"*
-- *"Cancel my Friday lunch"*
+
+- _"What's on my calendar this week?"_
+- _"Schedule a team standup tomorrow at 10am"_
+- _"Move my 3pm meeting to 4pm"_
+- _"Cancel my Friday lunch"_
 
 ---
 
@@ -158,7 +164,8 @@ proxy.ts                    # Next.js 16 auth middleware (replaces middleware.ts
 export const auth0 = new Auth0Client({
   enableConnectAccountEndpoint: true,
   authorizationParameters: {
-    scope: 'openid profile email offline_access https://www.googleapis.com/auth/calendar',
+    scope:
+      'openid profile email offline_access https://www.googleapis.com/auth/calendar',
   },
   async onCallback(err, ctx, session) {
     const appBaseUrl = ctx.appBaseUrl ?? process.env.APP_BASE_URL
@@ -171,7 +178,7 @@ export const auth0 = new Auth0Client({
 
 ```ts
 const { token } = await auth0.getAccessTokenForConnection({
-  connection: 'google-oauth2'
+  connection: 'google-oauth2',
 })
 // Use `token` as a Bearer token for Google Calendar API calls
 ```
