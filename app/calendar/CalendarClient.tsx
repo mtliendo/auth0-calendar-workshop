@@ -27,18 +27,6 @@ import {
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 
-type UserProfile = {
-  name?: string
-  email?: string
-  picture?: string
-  sub?: string
-}
-
-type Props = {
-  user: UserProfile
-  googleConnected: boolean
-}
-
 const STORAGE_KEY = 'skyroute-chat'
 
 const SUGGESTIONS = [
@@ -47,7 +35,7 @@ const SUGGESTIONS = [
   'I prefer morning departures and window seats',
 ]
 
-export function CalendarClient({ user, googleConnected }: Props) {
+export function CalendarClient() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const [chatInput, setChatInput] = useState('')
 
@@ -103,14 +91,7 @@ export function CalendarClient({ user, googleConnected }: Props) {
     localStorage.removeItem(STORAGE_KEY)
   }
 
-  const userInitials = user.name
-    ? user.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : 'U'
+  const userInitials =  'U'
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -130,45 +111,7 @@ export function CalendarClient({ user, googleConnected }: Props) {
               Booking
             </Badge>
           </div>
-          <div className="flex items-center gap-3">
-            {!googleConnected && (
-              <Link href="/settings">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-2 text-amber-600 border-amber-400/40 bg-amber-400/5 hover:bg-amber-400/10"
-                >
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Connect Google</span>
-                </Button>
-              </Link>
-            )}
-            {googleConnected && (
-              <Badge
-                variant="outline"
-                className="gap-1.5 text-emerald-600 border-emerald-400/40 bg-emerald-400/5 hidden sm:flex"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                Google Connected
-              </Badge>
-            )}
-            <Link href="/settings">
-              <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-foreground">
-                <Settings className="w-4 h-4" />
-              </Button>
-            </Link>
-            <Link href="/auth/logout">
-              <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-foreground">
-                <LogOut className="w-4 h-4" />
-              </Button>
-            </Link>
-            <Avatar className="h-8 w-8 ring-2 ring-border/30">
-              <AvatarImage src={user.picture} alt={user.name ?? 'User'} />
-              <AvatarFallback className="text-xs bg-gradient-to-br from-primary/20 to-violet-500/10 text-primary font-semibold">
-                {userInitials}
-              </AvatarFallback>
-            </Avatar>
-          </div>
+          
         </div>
       </header>
 
@@ -176,16 +119,10 @@ export function CalendarClient({ user, googleConnected }: Props) {
         {/* Welcome */}
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-foreground mb-1">
-            Welcome back,{' '}
-            <span className="bg-gradient-to-r from-primary to-violet-500 bg-clip-text text-transparent">
-              {user.name?.split(' ')[0] ?? 'there'}
-            </span>
+            Welcome back!
+           
           </h1>
-          <p className="text-muted-foreground">
-            {googleConnected
-              ? 'Your Google Calendar is connected. Sky can add flights directly to your schedule.'
-              : 'Chat with Sky to find and reserve flights. Connect Google Calendar to add trips automatically.'}
-          </p>
+          
         </div>
 
         {/* Chat */}
@@ -200,18 +137,12 @@ export function CalendarClient({ user, googleConnected }: Props) {
                   <CardTitle className="text-base">
                     Sky — AI Travel Assistant
                   </CardTitle>
-                  <CardDescription className="text-xs">
-                    {googleConnected
-                      ? 'Connected to your Google Calendar'
-                      : 'Connect Google Calendar to enable calendar sync'}
+                  <CardDescription className="text-xs text-muted-foreground">
+                    Ask me to find and reserve flights for you. I can hold your
+                    trip while you decide.
                   </CardDescription>
                 </div>
-                {googleConnected && (
-                  <Badge variant="secondary" className="ml-2 gap-1 text-xs border border-emerald-400/20 bg-emerald-400/5 text-emerald-600">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    Live
-                  </Badge>
-                )}
+                   
               </div>
               {messages.length > 0 && (
                 <Button

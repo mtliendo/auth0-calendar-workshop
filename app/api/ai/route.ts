@@ -47,10 +47,7 @@ const MOCK_FLIGHTS = [
 ]
 
 export async function POST(request: NextRequest) {
-  const session = await auth0.getSession()
-  if (!session) {
-    return new Response('Unauthorized', { status: 401 })
-  }
+
 
   let googleCalendarConnected = false
   try {

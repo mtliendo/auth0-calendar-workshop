@@ -167,7 +167,7 @@ export default function HomePage() {
         <div className='flex flex-col sm:flex-row gap-3 items-center'>
           {/* Shimmer gradient border CTA */}
           <div className='p-[2px] rounded-[9px] bg-gradient-to-r from-primary via-violet-400 to-blue-400 animate-shimmer-border shadow-lg shadow-primary/20'>
-            <Link href='/auth/login?returnTo=/calendar'>
+            <Link href='/calendar'>
               <Button
                 size='lg'
                 className='gap-2 px-8 h-12 text-base rounded-[7px] bg-background hover:bg-muted/70 text-foreground border-0 transition-colors duration-200'
